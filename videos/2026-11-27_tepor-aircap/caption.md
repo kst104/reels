@@ -1,6 +1,6 @@
 # 캡션 (초안)
 
-상태: 초안 — 게시 조건: 17:00 최종 검수 통과 + 이 게시물용 커넥트 링크
+상태: 게시됨(겅태가 별도로 게시, 11/27 #reels 검수 스레드에서 확인) — 인스타 https://www.instagram.com/kst1_04/reel/DgOWbjPxl5Y/ · 유튜브 https://www.youtube.com/shorts/SWzyvaqC8aM. 다시 올리지 않는다.
 커넥트 링크: https://naver.me/GNJIEdqq (이 게시물 전용)
 상품: 겅태상점 "[도착보장] 국내산 두꺼운 뽁뽁이 포장용 에어캡 완충 롤 창문 단열 테포르" (channelProductNo 5437140063)
 게시한 해시태그: (게시 전)
