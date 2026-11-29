@@ -1,0 +1,64 @@
+{
+ "source": "typecast ssfm-v31 tc_61130cd072f7b1a0c044b7f5 (make_narration.py)",
+ "voice": "tc_61130cd072f7b1a0c044b7f5",
+ "speed": 1.0,
+ "steps": 8,
+ "pause": 0.1,
+ "lang": "ko",
+ "engine": "typecast",
+ "total": 31.715,
+ "sections": [
+  {
+   "id": "s1",
+   "start": 0.03,
+   "end": 2.041
+  },
+  {
+   "id": "s2",
+   "start": 2.101,
+   "end": 7.221
+  },
+  {
+   "id": "s3",
+   "start": 7.281,
+   "end": 10.488
+  },
+  {
+   "id": "s4",
+   "start": 10.548,
+   "end": 13.679
+  },
+  {
+   "id": "s5",
+   "start": 13.739,
+   "end": 16.79
+  },
+  {
+   "id": "s6",
+   "start": 16.85,
+   "end": 19.736
+  },
+  {
+   "id": "s7",
+   "start": 19.796,
+   "end": 23.632
+  },
+  {
+   "id": "s8",
+   "start": 23.692,
+   "end": 28.302
+  },
+  {
+   "id": "s9",
+   "start": 28.362,
+   "end": 30.915
+  }
+ ],
+ "spacing": {
+  "lead": 0.03,
+  "gap": 0.06,
+  "tail": 0.8,
+  "margin": 0.03,
+  "inner_silence": 0.1
+ }
+}
