@@ -144,7 +144,7 @@ def test_assemble_places_speech_with_fixed_lead_gap_and_tail() -> None:
         mn.cut_clip(make_clip(50, 500, 50, floor=NOISE), SAMPLE_RATE, 0.08),
     )
 
-    timeline = mn.assemble(clips, SAMPLE_RATE, mn.Spacing())
+    timeline = mn.assemble(clips, SAMPLE_RATE, mn.Spacing(lead=0.3, gap=0.6, tail=0.8))
 
     assert timeline.sections == (mn.Section("s1", 0.3, 0.6), mn.Section("s2", 1.2, 1.7))
     assert timeline.total == 2.5
@@ -161,6 +161,15 @@ def test_assemble_places_speech_with_fixed_lead_gap_and_tail() -> None:
 def test_assemble_raises_without_clips() -> None:
     with pytest.raises(mn.NarrationError):
         mn.assemble((), SAMPLE_RATE, mn.Spacing())
+
+
+@pytest.mark.unit
+def test_default_spacing_removes_breath_between_sentences() -> None:
+    # 2026-11-29 사용자 규칙: 문장 사이 숨(0.2초)도 남기지 않는다. 여유(margin)만 남긴다.
+    spacing = mn.Spacing()
+
+    assert (spacing.lead, spacing.gap, spacing.tail) == (0.08, 0.16, 0.5)
+    assert spacing.gap == 2 * spacing.margin
 
 
 @pytest.mark.unit
@@ -222,7 +231,7 @@ def test_wav_duration_reads_length_in_seconds(tmp_path: Path) -> None:
 @pytest.mark.unit
 def test_timings_payload_matches_build_composition_format() -> None:
     clips = (mn.cut_clip(make_clip(100, 300, 200), SAMPLE_RATE, 0.08),)
-    timeline = mn.assemble(clips, SAMPLE_RATE, mn.Spacing())
+    timeline = mn.assemble(clips, SAMPLE_RATE, mn.Spacing(lead=0.3, gap=0.6, tail=0.8))
 
     payload = mn.timings_payload(timeline, mn.VoiceSettings())
 
@@ -260,9 +269,9 @@ def test_build_narration_writes_audio_and_timings(tmp_path: Path) -> None:
     sections = timings["sections"]
     assert (tmp_path / "s1_M1.wav").exists() and (tmp_path / "s2_M1.wav").exists()
     assert [section["id"] for section in sections] == ["s1", "s2"]
-    assert sections[0]["start"] == 0.3
-    assert round(sections[1]["start"] - sections[0]["end"], 3) == 0.6
-    assert round(timings["total"] - sections[1]["end"], 3) == 0.8
+    assert sections[0]["start"] == 0.08
+    assert round(sections[1]["start"] - sections[0]["end"], 3) == 0.16
+    assert round(timings["total"] - sections[1]["end"], 3) == 0.5
     assert abs(mn.wav_duration(tmp_path / "narration_norm.wav") - timings["total"]) < 0.02
     assert summary["total"] == timings["total"]
     assert summary["narration"] == str(tmp_path / "narration_norm.wav")
@@ -401,7 +410,7 @@ def test_assemble_keeps_clips_apart_when_gap_equals_two_margins() -> None:
         mn.cut_clip(make_clip(100, 200, 200, floor=NOISE), SAMPLE_RATE, 0.08),
     )
 
-    timeline = mn.assemble(clips, SAMPLE_RATE, mn.Spacing(gap=0.16, margin=0.08))
+    timeline = mn.assemble(clips, SAMPLE_RATE, mn.Spacing(lead=0.3, gap=0.16, tail=0.8, margin=0.08))
 
     assert timeline.sections == (mn.Section("s1", 0.3, 0.6), mn.Section("s2", 0.76, 0.96))
     assert np.all(timeline.samples[300:600] == np.float32(LOUD))
@@ -413,7 +422,7 @@ def test_assemble_keeps_clips_apart_when_gap_equals_two_margins() -> None:
 def test_assemble_handles_takes_without_surrounding_silence() -> None:
     clips = tuple(mn.cut_clip(make_clip(0, 100, 0), SAMPLE_RATE, 0.08) for _ in range(2))
 
-    timeline = mn.assemble(clips, SAMPLE_RATE, mn.Spacing())
+    timeline = mn.assemble(clips, SAMPLE_RATE, mn.Spacing(lead=0.3, gap=0.6, tail=0.8))
 
     assert timeline.sections == (mn.Section("s1", 0.3, 0.4), mn.Section("s2", 1.0, 1.1))
     assert timeline.total == 1.9

@@ -4,7 +4,8 @@
 서버 없이 직접 불러 쓴다. 맥미니든 클라우드든 같은 명령으로 음성이 나온다.
 
 - 대본 한 줄 = 음성 한 구간(s1, s2, ...). 줄마다 따로 만들어 `s<N>_<목소리>.wav`로 남긴다.
-- 말소리 앞뒤 무음을 잘라(여유 0.08초) 앞 0.3초, 문장 사이 0.6초, 끝 0.8초로 다시 놓는다.
+- 말소리 앞뒤 무음을 잘라(여유 0.08초) 앞 0.08초, 문장 사이 0.16초(여유만, 숨 없음), 끝 0.5초로 다시 놓는다
+  (2026-11-29 사용자 규칙: 문장 사이 숨 0.2초도 잘라낸다).
 - loudnorm(I=-16:TP=-1.5:LRA=11)으로 음량을 맞춰 `narration_norm.wav`로 저장한다.
 - 문장별 말소리 시작·끝(초)을 `narration_timings.json`(`total`, `sections`)에 적는다.
 
@@ -114,9 +115,9 @@ class VoiceSettings:
 class Spacing:
     """말소리 사이 간격(초). margin은 말소리 앞뒤로 남기는 원본 음성 길이."""
 
-    lead: float = 0.3
-    gap: float = 0.6
-    tail: float = 0.8
+    lead: float = 0.08
+    gap: float = 0.16
+    tail: float = 0.5
     margin: float = 0.08
 
     def __post_init__(self) -> None:
