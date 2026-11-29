@@ -107,3 +107,82 @@ def test_build_html_has_layout_ment_ad_and_escapes_title() -> None:
 def test_build_html_can_drop_ad_note() -> None:
     page = b1.build_html(b1.check_config({**CFG, "ad_note": False}), b1.boundaries(TIMINGS, 3))
     assert b1.AD_NOTE not in page
+
+
+# ── 자막 위치 바꾸기(--caption-shift, 2026-11-29) ──
+
+LONG_TIMINGS = {"total": 14.0, "sections": [
+    {"id": "s1", "start": 0.03, "end": 4.0},
+    {"id": "s2", "start": 4.06, "end": 8.0},
+    {"id": "s3", "start": 8.06, "end": 12.0},
+]}
+LONG_CFG = {"bar": "띠", "title": "제목", "scenes": [scene(1), scene(2), scene(3)]}
+
+
+def test_change_kind_alternates_scale_and_caption_only_when_on() -> None:
+    assert [b1.change_kind(k, True) for k in range(4)] == ["scale", "caption", "scale", "caption"]
+    assert {b1.change_kind(k, False) for k in range(4)} == {"scale"}
+
+
+def test_piece_states_change_exactly_one_thing_per_boundary() -> None:
+    states = b1.piece_states(["scale", "caption", "scale", "caption"], allow_b=True)
+
+    assert states == [(False, False), (True, False), (True, True), (False, True), (False, False)]
+    for before, after in zip(states, states[1:]):
+        assert (before[0] != after[0]) + (before[1] != after[1]) == 1
+
+
+def test_piece_states_fall_back_to_scale_when_caption_b_would_cover_product() -> None:
+    assert b1.piece_states(["caption"], allow_b=False) == [(False, False), (True, False)]
+
+
+def test_caption_b_ok_uses_focus_and_manual_veto() -> None:
+    assert b1.caption_b_ok({"focus": "50% 50%"})
+    assert b1.caption_b_ok({})
+    assert not b1.caption_b_ok({"focus": "50% 20%"})  # 제품이 사진 위쪽 → B가 가린다
+    assert not b1.caption_b_ok({"focus": "50% 60%", "caption_b": False})
+
+
+def test_caption_shift_off_keeps_single_caption_per_scene() -> None:
+    page, plan = b1.build_page(b1.check_config(LONG_CFG), b1.boundaries(LONG_TIMINGS, 3))
+
+    assert "capB" not in page.split("</style>")[1]
+    assert {row["caption"] for row in plan} == {"A"}
+    assert [row["zoom"] for row in plan if row["scene"] == 2] == [1.0, 1.15]
+
+
+def test_caption_shift_on_alternates_zoom_and_caption_across_video() -> None:
+    page, plan = b1.build_page(b1.check_config(LONG_CFG), b1.boundaries(LONG_TIMINGS, 3), caption_shift=True)
+
+    by_scene = {i: [(r["zoom"], r["caption"]) for r in plan if r["scene"] == i] for i in (1, 2, 3)}
+    assert by_scene[1] == [(1.0, "A"), (1.15, "A")]  # 첫 경계: 배율
+    assert by_scene[2] == [(1.0, "A"), (1.0, "B")]  # 둘째 경계: 자막 위치만
+    assert by_scene[3] == [(1.0, "A"), (1.15, "A")]
+    body = page.split("</style>")[1]
+    assert body.count('class="clip cap capB"') == 1
+    assert 'id="cap2_1"' in body and 'id="capin2"' in body
+    assert page.count('tl.fromTo("#img2ph"') == 1  # 배율이 그대로라 사진 움직임은 하나로 이어진다
+
+
+def test_caption_segments_tile_the_scene_without_gaps() -> None:
+    b = b1.boundaries(LONG_TIMINGS, 3)
+    page = b1.build_html(b1.check_config(LONG_CFG), b, caption_shift=True)
+
+    first = f'id="cap2" class="clip cap" data-start="{b[1]}" data-duration="'
+    assert first in page
+    dur1 = float(page.split(first)[1].split('"')[0])
+    second_start = float(page.split('id="cap2_1" class="clip cap capB" data-start="')[1].split('"')[0])
+    assert round(b[1] + dur1, 3) == second_start
+
+
+def test_caption_shift_skips_b_for_photo_with_product_on_top() -> None:
+    cfg = {**LONG_CFG, "scenes": [scene(1), scene(2, focus="50% 10%"), scene(3)]}
+    _, plan = b1.build_page(b1.check_config(cfg), b1.boundaries(LONG_TIMINGS, 3), caption_shift=True)
+
+    assert {r["caption"] for r in plan} == {"A"}
+    assert [r["zoom"] for r in plan if r["scene"] == 2] == [1.0, 1.15]
+
+
+def test_main_rejects_unknown_caption_shift_value() -> None:
+    with pytest.raises(SystemExit):
+        b1.main(["nowhere", "--caption-shift", "maybe"])

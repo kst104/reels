@@ -12,6 +12,10 @@
 - 편집 규칙(2026-11-29 김과장 "꼭 명심"): J-Cut — 다음 문장 소리가 먼저 나오고 0.15초 뒤 화면이 바뀐다
   (basic1.json "cut_offset", 예전은 -0.3 = 소리 0.3초 전). 3초 룰 — 사진 한 장이 3초 넘게 같은 모습으로
   있지 않게, 3초 안쪽마다 배율을 100% ↔ 115%로 끊어 바꾼다("reset_every", 예전 동작은 3.5초 넘는 장면만 한 번).
+- 자막 위치 바꾸기(옵션 `--caption-shift on`, 기본 off, 2026-11-29 김과장 시험): 자막은 위아래 띠 사이 두 자리만 쓴다.
+  A = 지금 자리(사진 아래 흰 칸), B = 사진 위쪽(반투명 흰 바탕). 3초 룰 조각 경계마다 '배율'과 '자막 위치'를
+  영상 전체에서 번갈아 하나만 바꾼다(둘이 동시에 바뀌지 않음). 사진 초점(focus) 세로가 40%보다 위이거나
+  사진에 "caption_b": false가 있으면 B로 가면 제품을 가릴 수 있어 그 경계는 배율로 바꾼다.
 
 사용법(OpenMontage 폴더에서):
     .venv/bin/python ../.claude/skills/reels/templates/basic1_hyperframes.py projects/<id>
@@ -41,6 +45,7 @@ END_TAIL = 0.5  # 마지막 말 끝 + 0.5초에서 끊는다
 CUT_OFFSET = 0.15  # J-Cut: 다음 문장 소리 시작 0.15초 뒤에 화면을 바꾼다(2026-11-29)
 RESET_EVERY = 3.0  # 3초 룰: 사진 한 장 안에서 3초를 넘기지 않고 배율을 바꾼다(2026-11-29)
 ZOOM_IN = 1.15  # 3초 룰의 배율 100% ↔ 115%
+CAPTION_B_MIN_FOCUS_Y = 40.0  # 초점 세로가 이보다 위(%)면 자막 B(사진 위쪽)가 제품을 가릴 수 있다
 BAR_COLOR = "#ff7a1a"
 POP_COLOR = "#1e63ff"
 
@@ -145,19 +150,65 @@ def reset_count(dur: float, every: float) -> int:
     return max(1, -int(-round(dur, 3) // every))
 
 
-def resets(sel: str, d: int, s: float, dur: float, every: float = RESET_EVERY) -> list[str]:
-    """사진 한 장을 every초 이하 조각으로 나눠 조각마다 배율 100% ↔ 115%를 끊어 바꾼다."""
+def piece_times(s: float, dur: float, every: float = RESET_EVERY) -> list[tuple[float, float]]:
+    """3초 룰 조각들의 (시작, 길이). 조각 하나면 [(s, dur)]."""
     count = reset_count(dur, every)
     if count == 1:
-        return [pan(sel, d, s, dur)]
+        return [(s, dur)]
     piece = round(dur / count, 3)
-    tweens = []
+    times = []
     for k in range(count):
         t0 = round(s + k * piece, 3)
-        scale, side = (1.0, d) if k % 2 == 0 else (ZOOM_IN, -d)
-        length = piece if k < count - 1 else round(s + dur - t0, 3)
+        times.append((t0, piece if k < count - 1 else round(s + dur - t0, 3)))
+    return times
+
+
+def change_kind(index: int, caption_shift: bool) -> str:
+    """영상 전체 index번째 조각 경계에서 바꿀 것. 켜면 배율 → 자막 위치 → 배율 … 번갈아."""
+    return "caption" if caption_shift and index % 2 == 1 else "scale"
+
+
+def focus_y(item: dict) -> float:
+    parts = str(item.get("focus", "50% 50%")).split()
+    try:
+        return float(parts[1].rstrip("%")) if len(parts) > 1 else 50.0
+    except ValueError:
+        return 50.0
+
+
+def caption_b_ok(item: dict) -> bool:
+    """자막 B(사진 위쪽)에 둬도 제품을 가리지 않는 사진인지."""
+    return bool(item.get("caption_b", True)) and focus_y(item) >= CAPTION_B_MIN_FOCUS_Y
+
+
+def piece_states(kinds: list[str], allow_b: bool, cap_b: bool = False) -> list[tuple[bool, bool]]:
+    """조각마다 (115% 확대 여부, 자막 B 여부). 경계마다 둘 중 하나만 바뀐다. 자막을 못 옮기면 배율을 바꾼다."""
+    states = [(False, cap_b)]
+    for kind in kinds:
+        zoomed, b_now = states[-1]
+        states.append((zoomed, not b_now) if kind == "caption" and allow_b else (not zoomed, b_now))
+    return states
+
+
+def resets(sel: str, d: int, s: float, dur: float, every: float = RESET_EVERY,
+           zooms: list[bool] | None = None) -> list[str]:
+    """사진 한 장을 every초 이하 조각으로 나눠 배율 100% ↔ 115%를 끊어 바꾼다.
+    zooms(조각마다 115% 여부)를 주면 배율이 그대로인 이웃 조각은 한 움직임으로 잇는다."""
+    times = piece_times(s, dur, every)
+    zooms = zooms if zooms is not None else [k % 2 == 1 for k in range(len(times))]
+    runs: list[list] = []
+    for (t0, length), zoomed in zip(times, zooms):
+        if runs and runs[-1][2] == zoomed:
+            runs[-1][1] = round(runs[-1][1] + length, 3)
+        else:
+            runs.append([t0, length, zoomed])
+    if len(runs) == 1 and not runs[0][2]:
+        return [pan(sel, d, s, dur)]
+    tweens = []
+    for t0, length, zoomed in runs:
+        scale, side = (ZOOM_IN, -d) if zoomed else (1.0, d)
         tweens.append(
-            f'tl.fromTo("{sel}", {{scale: {scale}, xPercent: {-1.5 * side}, yPercent: {0 if k % 2 == 0 else -3}}}, '
+            f'tl.fromTo("{sel}", {{scale: {scale}, xPercent: {-1.5 * side}, yPercent: {-3 if zoomed else 0}}}, '
             f'{{scale: {round(scale + 0.04, 3)}, xPercent: {1.5 * side}, duration: {length}, ease: "none", '
             f'immediateRender: false}}, {t0});'
         )
@@ -169,26 +220,67 @@ def audio_clip(a_id: str, start: float, track: int) -> str:
             f'data-duration="0.1" data-track-index="{track}"></audio>')
 
 
+def scene_halves(sc: dict, s: float, e: float) -> list[tuple[dict, float, float, str]]:
+    """장면 사진들: split이 있으면 앞·뒤 절반 두 장."""
+    if not sc.get("split"):
+        return [(sc, s, e, "")]
+    mid = round(s + round(e - s, 3) / 2, 3)
+    return [(sc, s, mid, ""), (sc["split"], mid, e, "b")]
+
+
+def scene_change_count(sc: dict, s: float, e: float, every: float = RESET_EVERY) -> int:
+    """장면 안 3초 룰 조각 경계 수."""
+    return sum(len(piece_times(ps, round(pe - ps, 3), every)) - 1 for _, ps, pe, _ in scene_halves(sc, s, e))
+
+
+def caption_blocks(i: int, sc: dict, s: float, e: float, switches: list[tuple[float, bool]]):
+    """자막 조각들. switches = [(바뀌는 시각, B 여부)]. 첫 조각은 cap{i}/capin{i}."""
+    l1, l2 = sc["lines"]
+    marks = [(s, False)] + switches
+    blocks, tweens = [], []
+    for n, (t0, is_b) in enumerate(marks):
+        t1 = marks[n + 1][0] if n + 1 < len(marks) else e
+        sfx = "" if n == 0 else f"_{n}"
+        cls = "clip cap capB" if is_b else "clip cap"
+        blocks.append(f'      <div id="cap{i}{sfx}" class="{cls}" data-start="{t0}" data-duration="{round(t1 - t0, 3)}" '
+                      f'data-track-index="3"><div id="capin{i}{sfx}"><p>{esc(l1)}</p><p>{esc(l2)}</p></div></div>')
+        if n:
+            tweens.append(f'tl.fromTo("#capin{i}{sfx}", {{scale: 0.94}}, '
+                          f'{{scale: 1, duration: 0.2, ease: "back.out(2)"}}, {t0});')
+    return blocks, tweens
+
+
 def scene_parts(i: int, sc: dict, s: float, e: float, recap_end: float | None,
-                every: float = RESET_EVERY):
-    """장면 하나의 사진·작가·자막·효과음·움직임. 사진 한 장 안에서는 every초마다 배율을 바꾼다."""
-    blocks, sounds, tweens = [], [], []
-    dur = round(e - s, 3)
+                every: float = RESET_EVERY, kinds: list[str] | None = None):
+    """장면 하나의 사진·작가·자막·효과음·움직임과 조각 계획.
+    kinds = 장면 안 조각 경계마다 바꿀 것("scale"/"caption"). 없으면 모두 배율."""
+    blocks, sounds, tweens, plan = [], [], [], []
     d = sc.get("dir", 1 if i % 2 else -1)
-    halves = [(sc, s, e, "")]
-    if sc.get("split"):
-        mid = round(s + dur / 2, 3)
-        halves = [(sc, s, mid, ""), (sc["split"], mid, e, "b")]
+    halves = scene_halves(sc, s, e)
+    allow_b = all(caption_b_ok(item) for item, *_ in halves)
+    kinds = list(kinds) if kinds is not None else ["scale"] * scene_change_count(sc, s, e, every)
+    switches: list[tuple[float, bool]] = []
+    cap_b, used = False, 0
     for item, ps, pe, sfx in halves:
         cs = round(ps + recap_end, 3) if recap_end is not None else ps  # 다시 보기 동안은 그 사진 작가를 보인다
         blocks.append(photo_block(f"img{i}{sfx}", "", item, ps, round(pe - ps, 3), 1))
         blocks.append(credit_line(f"cr{i}{sfx}", "", item, cs, round(pe - cs, 3), 2))
         if sfx:
             sounds.append(audio_clip(f"pop{i}b", ps, 5))
-        tweens += resets(f"#img{i}{sfx}ph", -d if sfx else d, ps, round(pe - ps, 3), every)
-    l1, l2 = sc["lines"]
-    blocks.append(f'      <div id="cap{i}" class="clip cap" data-start="{s}" data-duration="{dur}" data-track-index="3">'
-                  f'<div id="capin{i}"><p>{esc(l1)}</p><p>{esc(l2)}</p></div></div>')
+        times = piece_times(ps, round(pe - ps, 3), every)
+        states = piece_states(kinds[used:used + len(times) - 1], allow_b, cap_b)
+        used += len(times) - 1
+        for k, ((t0, length), (zoomed, is_b)) in enumerate(zip(times, states)):
+            if k and is_b != states[k - 1][1]:
+                switches.append((t0, is_b))
+            plan.append({"scene": i, "photo": img_id(item["photo"]), "start": t0, "duration": length,
+                         "zoom": ZOOM_IN if zoomed else 1.0, "caption": "B" if is_b else "A"})
+        cap_b = states[-1][1]
+        tweens += resets(f"#img{i}{sfx}ph", -d if sfx else d, ps, round(pe - ps, 3), every,
+                         [z for z, _ in states])
+    cap_bl, cap_tw = caption_blocks(i, sc, s, e, switches)
+    blocks += cap_bl
+    tweens += cap_tw
     if i > 1:
         sounds.append(audio_clip(f"pop{i}", s, 5))
     if sc.get("pop"):
@@ -198,7 +290,7 @@ def scene_parts(i: int, sc: dict, s: float, e: float, recap_end: float | None,
         sounds.append(audio_clip(f"hpop{i}", t0, 7))
         tweens.append(f'tl.fromTo("#hlin{i}", {{scale: 0.3, rotation: -14}}, '
                       f'{{scale: 1, rotation: -6, duration: 0.3, ease: "back.out(2.4)"}}, {t0});')
-    return blocks, sounds, tweens
+    return blocks, sounds, tweens, plan
 
 
 def recap_parts(recap: list[dict], last_start: float):
@@ -226,6 +318,7 @@ CSS = """      @font-face { font-family: "KR"; src: url("assets/fonts/KR-Regular
       .panel img { position: absolute; left: 0; top: 0; width: 100%; height: 100%; object-fit: cover; display: block; }
       .credit { position: absolute; left: 20px; top: 1300px; z-index: 4; max-width: 1040px; font-size: 24px; font-weight: 400; line-height: 1.3; color: #fff; padding: 3px 10px; border-radius: 6px; background: rgba(0,0,0,.55); }
       .cap { position: absolute; left: 120px; right: 120px; top: 1344px; height: 192px; display: flex; align-items: center; justify-content: center; text-align: center; font-family: "Soft", "KR", sans-serif; font-size: 42px; font-weight: 400; line-height: 1.35; }
+      .capB { left: 90px; right: 90px; top: 288px; height: 170px; z-index: 4; border-radius: 24px; background: rgba(255,255,255,.9); box-shadow: 0 6px 18px rgba(0,0,0,.25); }
       .recap { z-index: 3; }
       .recap-cr { z-index: 6; }
       .ad { position: absolute; left: 20px; top: 1216px; z-index: 7; max-width: 640px; text-align: left; font-size: 22px; font-weight: 400; line-height: 1.4; color: #fff; padding: 6px 12px; border-radius: 8px; background: rgba(0,0,0,.62); }
@@ -235,14 +328,23 @@ CSS = """      @font-face { font-family: "KR"; src: url("assets/fonts/KR-Regular
       #ment { position: absolute; left: 0; top: 1536px; width: 1080px; height: 64px; display: flex; align-items: center; justify-content: center; background: var(--bar); color: #fff; font-size: 36px; font-weight: 900; }"""
 
 
-def build_html(cfg: dict, b: list[float]) -> str:
+def build_html(cfg: dict, b: list[float], caption_shift: bool = False) -> str:
+    return build_page(cfg, b, caption_shift)[0]
+
+
+def build_page(cfg: dict, b: list[float], caption_shift: bool = False) -> tuple[str, list[dict]]:
+    """HTML과 조각 계획(장면·사진·시작·길이·배율·자막 자리)."""
     scenes, recap = cfg["scenes"], cfg.get("recap", [])
-    blocks, sounds, tweens = [], [], []
+    every = float(cfg.get("reset_every", RESET_EVERY))
+    blocks, sounds, tweens, plan = [], [], [], []
+    change_index = 0
     for i, sc in enumerate(scenes, 1):
         rec_end = recap[-1]["to"] if (i == len(scenes) and recap) else None
-        bl, so, tw = scene_parts(i, sc, b[i - 1], b[i], rec_end,
-                                 float(cfg.get("reset_every", RESET_EVERY)))
-        blocks += bl; sounds += so; tweens += tw
+        n = scene_change_count(sc, b[i - 1], b[i], every)
+        kinds = [change_kind(change_index + j, caption_shift) for j in range(n)]
+        change_index += n
+        bl, so, tw, pl = scene_parts(i, sc, b[i - 1], b[i], rec_end, every, kinds)
+        blocks += bl; sounds += so; tweens += tw; plan += pl
     bl, so, tw = recap_parts(recap, b[len(scenes) - 1])
     blocks += bl; sounds += so; tweens += tw
     if cfg.get("ad_note", True):
@@ -287,7 +389,7 @@ def build_html(cfg: dict, b: list[float]) -> str:
     </script>
   </body>
 </html>
-'''
+''', plan
 
 
 def jua_font() -> Path:
@@ -326,6 +428,8 @@ def ensure_workspace(hf: Path) -> None:
 def main(argv: list[str] | None = None) -> int:
     ap = argparse.ArgumentParser(description="기본1 형식 HyperFrames 작업 폴더 만들기")
     ap.add_argument("project", type=Path, help="OpenMontage 프로젝트 폴더(projects/<id>)")
+    ap.add_argument("--caption-shift", choices=("on", "off"), default="off",
+                    help="3초 룰 조각마다 배율과 자막 위치(A 사진 아래 ↔ B 사진 위)를 번갈아 바꾼다(기본 off)")
     args = ap.parse_args(argv)
     project = args.project.resolve()
     try:
@@ -339,10 +443,11 @@ def main(argv: list[str] | None = None) -> int:
     except (OSError, ValueError, KeyError, subprocess.CalledProcessError) as error:
         print(f"기본1 형식을 만들지 못했습니다: {error}", file=sys.stderr)
         return 1
-    page = build_html(cfg, b)
+    page, plan = build_page(cfg, b, args.caption_shift == "on")
     (hf / "index.html").write_text(page)
     subset_fonts(page, hf)
-    print(json.dumps({"workspace": str(hf), "scenes": b, "total": b[-1]}, ensure_ascii=False))
+    print(json.dumps({"workspace": str(hf), "scenes": b, "total": b[-1], "caption_shift": args.caption_shift,
+                      "pieces": plan}, ensure_ascii=False))
     return 0
 
 
