@@ -228,6 +228,7 @@ argument-hint: "[영상 주제] [1번|2번 프레임] [글자|움직임|사진] 
 - `ffprobe`로 1080x1920·길이를 확인하고, `volumedetect` 평균이 -24dB보다 작으면 음량을 다시 맞춘다.
 - 장면마다 프레임을 한 장씩 뽑아 직접 본다: 한글 깨짐, 글자 크기, 광고 표기 노출 여부.
 - **숨 제거 확인:** `ffmpeg -i <mp4> -af silencedetect=noise=-35dB:d=0.2 -f null -`로 말소리 구간(첫 말 ~ 마지막 말) 안에 0.2초 넘는 무음이 없는지 본다. 남아 있으면 음성을 `make_narration.py` 기본값(필요하면 `--reuse-takes`)으로 다시 맞춘다.
+- **자막 가림 확인:** 자막이 위 주황 제목 띠·아래 "겅태상점으로 오세요" 띠와 사진 속 제품을 가리지 않는지 프레임을 뽑아 본다. 기본1 틀의 자막 위치 바꾸기(`basic1_hyperframes.py --caption-shift on`, 기본 off인 옵션, 2026-11-29 시험)를 쓰면 자막이 B(사진 위쪽)로 가는 조각마다 꼭 본다. 가리면 그 사진에 `"caption_b": false`를 넣거나 `focus`를 바로잡아 다시 렌더한다.
 - **J-Cut·3초 룰 확인:** `narration_timings.json`과 장면 경계(`basic1_hyperframes.py` 출력의 `scenes`)를 대어 보아 모든 화면 전환이 다음 문장 소리 시작 0.1~0.3초 뒤인지, 배율·자막 위치·인서트가 바뀌지 않는 구간이 3초를 넘지 않는지 확인한다. 결과를 `handoff.md`에 적는다.
 - `REELS/videos/YYYY-MM-DD_<주제>/`에 정리(프레임과 상관없이 같은 이름): `<주제>_final.mp4`, `script.txt`, `sources.md`(문장별 출처·미확인·음악 라이선스), `audio/`(원본·편집 음성, 음악, timings), `artifacts/`(json 전부, 2번이면 `artifacts/hyperframes/`에 index.html과 composition_hf.json). `sources.md`에 쓴 프레임(1번/2번)과 화면 방식, **근거가 된 제작전분석소 보고서 링크**(예: `reels-analysis/reports/<파일>.md`, `제작연결.md`의 해당 줄)와 **제작 요청 프롬프트**(사용자의 주제 요청 원문, 마지막에 확정한 것까지)를 적는다. 사진 방식이면 사진을 `artifacts/images/`에 두고, `sources.md`에 AI로 만든 사진이라는 것과 도구·seed를 적는다. 2번의 글꼴 파일은 저장소에 넣지 않는다.
 - 사용자에게 mp4와 출처를 보여주고 확인받는다.
