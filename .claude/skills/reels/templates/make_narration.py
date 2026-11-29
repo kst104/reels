@@ -4,17 +4,21 @@
 서버 없이 직접 불러 쓴다. 맥미니든 클라우드든 같은 명령으로 음성이 나온다.
 
 - 대본 한 줄 = 음성 한 구간(s1, s2, ...). 줄마다 따로 만들어 `s<N>_<목소리>.wav`로 남긴다.
-- 말소리 앞뒤 무음을 잘라(여유 0.08초) 앞 0.08초, 문장 사이 0.16초(여유만, 숨 없음), 끝 0.5초로 다시 놓는다
-  (2026-11-29 사용자 규칙: 문장 사이 숨 0.2초도 잘라낸다).
+- 숨·무음 제거(2026-11-29 김과장 규칙 "숨 0.2초도 자르기"): 말소리 앞뒤 무음을 잘라(여유 0.03초)
+  문장과 문장을 쉼 없이 붙이고(앞 0.03초, 사이 0.06초 = 여유만, 끝 0.5초),
+  한 줄 안의 0.1초 넘는 무음(숨)도 0.1초로 줄인다.
+  예전 간격(앞 0.3초, 사이 0.6초, 숨 그대로)은 `--spacing classic`.
 - loudnorm(I=-16:TP=-1.5:LRA=11)으로 음량을 맞춰 `narration_norm.wav`로 저장한다.
 - 문장별 말소리 시작·끝(초)을 `narration_timings.json`(`total`, `sections`)에 적는다.
 
 사용:
   pip install -r requirements-voice.txt          # 처음 한 번
   python make_narration.py <projects/<id>> --script <script.txt>
-      [--voice M1] [--speed 1.05] [--steps 8] [--pause 0.3]
+      [--voice M1] [--speed 1.05] [--steps 8] [--pause 0.1] [--spacing tight|classic]
   python make_narration.py <projects/<id>> --script <script.txt> --engine typecast \
       --voice tc_<목소리 ID> [--speed 1.0]      # 타입캐스트 API(유료, typecast_voice.py)
+  python make_narration.py <projects/<id>> --script <script.txt> --reuse-takes \
+      [--engine typecast --voice tc_…]          # 남아 있는 s<N>_<꼬리>.wav로 간격만 다시(API 안 부름)
 
 결과는 <project>/assets/audio/ 에 생긴다. 첫 실행 때 모델(약 385MB)을
 huggingface.co(Supertone/supertonic-3)에서 ~/.cache/supertonic3 로 내려받는다.
@@ -52,6 +56,8 @@ TYPECAST_FILE_TAG = "TC"
 SPEED_RANGE = (0.7, 2.0)
 STEPS_RANGE = (5, 12)
 PAUSE_RANGE = (0.0, 2.0)
+SILENCE_WINDOW_SECONDS = 0.01
+SPACING_PRESETS = ("tight", "classic")
 SILENCE_THRESHOLD_DB = -35.0
 EDGE_FADE_SECONDS = 0.01
 LOUDNORM_FILTER = "loudnorm=I=-16:TP=-1.5:LRA=11"
@@ -82,7 +88,7 @@ class VoiceSettings:
     voice: str = "M1"
     speed: float = 1.05
     steps: int = 8
-    pause: float = 0.3
+    pause: float = 0.1
     lang: str = "ko"
     engine: str = "supertonic"
 
@@ -113,18 +119,36 @@ class VoiceSettings:
 
 @dataclass(frozen=True)
 class Spacing:
-    """말소리 사이 간격(초). margin은 말소리 앞뒤로 남기는 원본 음성 길이."""
+    """말소리 사이 간격(초). margin은 말소리 앞뒤로 남기는 원본 음성 길이.
 
-    lead: float = 0.08
-    gap: float = 0.16
+    기본값은 숨·무음 제거 규칙(2026-11-29): 문장 사이에 여유(margin) 말고는 무음을 넣지 않고,
+    한 줄 안의 무음도 inner_silence초까지만 남긴다. None이면 한 줄 안 무음은 그대로 둔다.
+    """
+
+    lead: float = 0.03
+    gap: float = 0.06
     tail: float = 0.5
-    margin: float = 0.08
+    margin: float = 0.03
+    inner_silence: float | None = 0.1
 
     def __post_init__(self) -> None:
         if self.margin < 0:
             raise ValueError("margin은 0 이상이어야 합니다.")
+        if self.inner_silence is not None and self.inner_silence < 0:
+            raise ValueError("inner_silence는 0 이상이거나 None이어야 합니다.")
         if min(self.lead, self.tail) < self.margin or self.gap < 2 * self.margin:
             raise ValueError("lead·tail은 margin 이상, gap은 margin의 두 배 이상이어야 합니다.")
+
+
+CLASSIC_SPACING = Spacing(lead=0.3, gap=0.6, tail=0.8, margin=0.08, inner_silence=None)
+"""2026-11-29 전 간격(앞 0.3초, 문장 사이 0.6초, 한 줄 안 숨 그대로)."""
+
+
+def spacing_preset(name: str) -> Spacing:
+    """--spacing 이름 → 간격. tight = 숨·무음 제거 기본값, classic = 예전 간격."""
+    if name not in SPACING_PRESETS:
+        raise ValueError(f"spacing은 {', '.join(SPACING_PRESETS)} 중 하나여야 합니다: {name}")
+    return CLASSIC_SPACING if name == "classic" else Spacing()
 
 
 @dataclass(frozen=True, eq=False)
@@ -174,6 +198,45 @@ def speech_bounds(
     if loud.size == 0:
         raise NarrationError("음성에서 말소리를 찾지 못했습니다(전체가 무음).")
     return int(loud[0]), int(loud[-1]) + 1
+
+
+def _quiet_runs(samples: np.ndarray, window: int, threshold: float) -> list[tuple[int, int]]:
+    """window 샘플 단위로 봤을 때 전부 threshold 밑인 구간들(시작, 끝 샘플)."""
+    count = len(samples) // window
+    if count == 0:
+        return []
+    peaks = np.abs(samples[: count * window]).reshape(count, window).max(axis=1)
+    quiet = np.concatenate(([False], peaks < threshold, [False]))
+    edges = np.flatnonzero(np.diff(quiet.astype(np.int8)))
+    return [(int(a) * window, int(b) * window) for a, b in zip(edges[::2], edges[1::2])]
+
+
+def compress_inner_silence(
+    samples: np.ndarray,
+    sample_rate: int,
+    keep_seconds: float,
+    threshold_db: float = SILENCE_THRESHOLD_DB,
+) -> np.ndarray:
+    """말소리 사이(한 줄 안)의 keep_seconds보다 긴 무음을 keep_seconds로 줄인 새 배열.
+
+    맨 앞·맨 뒤 무음은 cut_clip이 맡으므로 건드리지 않는다. 무음 가운데를 잘라 내
+    앞뒤 keep_seconds/2씩 남기므로 말소리 꼬리·머리는 그대로다.
+    """
+    start, end = speech_bounds(samples, threshold_db)
+    keep = round(keep_seconds * sample_rate)
+    window = max(1, round(SILENCE_WINDOW_SECONDS * sample_rate))
+    threshold = 10 ** (threshold_db / 20)
+    body = samples[start:end]
+    cuts = [
+        (a + keep // 2, b - (keep - keep // 2))
+        for a, b in _quiet_runs(body, window, threshold)
+        if b - a > keep
+    ]
+    if not cuts:
+        return samples
+    bounds = [0, *itertools.chain.from_iterable(cuts), len(body)]
+    pieces = [body[a:b] for a, b in zip(bounds[::2], bounds[1::2])]
+    return np.concatenate((samples[:start], *pieces, samples[end:])).astype(np.float32)
 
 
 def _fade_edges(samples: np.ndarray, fade_in: int, fade_out: int) -> np.ndarray:
@@ -288,9 +351,11 @@ def _synthesize_line(index: int, line: str, synth: Synthesizer) -> np.ndarray:
         raise NarrationError(f"{index}번째 문장 음성 생성에 실패했습니다: {error}") from error
 
 
-def _cut_line(index: int, take: np.ndarray, sample_rate: int, margin: float) -> Clip:
+def _cut_line(index: int, take: np.ndarray, sample_rate: int, spacing: Spacing) -> Clip:
     try:
-        return cut_clip(take, sample_rate, margin)
+        if spacing.inner_silence is not None:
+            take = compress_inner_silence(take, sample_rate, spacing.inner_silence)
+        return cut_clip(take, sample_rate, spacing.margin)
     except NarrationError as error:
         raise NarrationError(f"{index}번째 문장: {error}") from error
 
@@ -333,12 +398,12 @@ def build_narration(
         write_wav(original, take, sample_rate)
         takes.append(take)
     clips = tuple(
-        _cut_line(index, take, sample_rate, spacing.margin)
+        _cut_line(index, take, sample_rate, spacing)
         for index, take in enumerate(takes, start=1)
     )
     timeline = assemble(clips, sample_rate, spacing)
     _save_normalized(timeline, narration, sample_rate)
-    payload = timings_payload(timeline, settings)
+    payload = {**timings_payload(timeline, settings), "spacing": asdict(spacing)}
     timings.write_text(json.dumps(payload, ensure_ascii=False, indent=1), encoding="utf-8")
     return {
         "narration": str(narration),
@@ -405,6 +470,38 @@ def load_typecast_synthesizer(
     return synth, typecast_voice.SAMPLE_RATE
 
 
+def read_wav(path: Path) -> tuple[np.ndarray, int]:
+    """write_wav로 저장한 모노 16비트 WAV를 (-1~1 배열, 샘플레이트)로 읽는다."""
+    with wave.open(str(path), "rb") as wav_file:
+        if (wav_file.getnchannels(), wav_file.getsampwidth()) != (1, 2):
+            raise NarrationError(f"모노 16비트 WAV가 아닙니다: {path}")
+        rate = wav_file.getframerate()
+        frames = wav_file.readframes(wav_file.getnframes())
+    return np.frombuffer(frames, dtype="<i2").astype(np.float32) / PCM16_PEAK, rate
+
+
+def load_saved_takes(
+    out_dir: Path, settings: VoiceSettings, lines: Sequence[str]
+) -> tuple[Synthesizer, int]:
+    """이미 만든 줄별 원본(s<N>_<꼬리>.wav)을 차례로 돌려주는 함수. 음성 API를 부르지 않는다."""
+    paths = tuple(
+        out_dir / f"s{index}_{settings.file_tag}.wav" for index in range(1, len(lines) + 1)
+    )
+    missing = [path.name for path in paths if not path.is_file()]
+    if missing:
+        raise NarrationError(f"--reuse-takes에 쓸 원본 음성이 없습니다: {', '.join(missing)}")
+    takes = tuple(read_wav(path) for path in paths)
+    rates = {rate for _, rate in takes}
+    if len(rates) != 1:
+        raise NarrationError("원본 음성들의 샘플레이트가 서로 다릅니다.")
+    remaining = iter(samples for samples, _ in takes)
+
+    def synth(_text: str) -> np.ndarray:
+        return next(remaining)
+
+    return synth, rates.pop()
+
+
 def _voice_arg(value: str) -> str:
     if value in VOICES or value.startswith(("tc_", "uc_")):
         return value
@@ -429,7 +526,18 @@ def parse_args(argv: Sequence[str] | None) -> argparse.Namespace:
     )
     parser.add_argument("--steps", type=int, default=defaults.steps)
     parser.add_argument(
-        "--pause", type=float, default=defaults.pause, help="한 줄 안 문장 사이 쉼(초)"
+        "--pause", type=float, default=defaults.pause, help="한 줄 안 문장 사이 쉼(초, Supertonic)"
+    )
+    parser.add_argument(
+        "--spacing",
+        choices=SPACING_PRESETS,
+        default="tight",
+        help="tight = 숨·무음 제거(기본), classic = 예전 간격(앞 0.3초, 사이 0.6초)",
+    )
+    parser.add_argument(
+        "--reuse-takes",
+        action="store_true",
+        help="음성을 새로 만들지 않고 assets/audio의 s<N>_<꼬리>.wav로 간격만 다시 맞춘다",
     )
     return parser.parse_args(argv)
 
@@ -447,11 +555,15 @@ def run(args: argparse.Namespace) -> dict[str, object]:
     if not args.script.is_file():
         raise NarrationError(f"대본 파일이 없습니다: {args.script}")
     lines = read_script_lines(args.script.read_text(encoding="utf-8"))
-    if settings.engine == "typecast":
+    out_dir = args.project / "assets" / "audio"
+    if args.reuse_takes:
+        synth, sample_rate = load_saved_takes(out_dir, settings, lines)
+    elif settings.engine == "typecast":
         synth, sample_rate = load_typecast_synthesizer(settings, lines)
     else:
         synth, sample_rate = load_synthesizer(settings)
-    return build_narration(lines, synth, sample_rate, args.project / "assets" / "audio", settings)
+    spacing = spacing_preset(args.spacing)
+    return build_narration(lines, synth, sample_rate, out_dir, settings, spacing)
 
 
 def main(argv: Sequence[str] | None = None) -> int:

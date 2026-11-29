@@ -39,7 +39,46 @@ TIMINGS = {"total": 9.0, "sections": [
 
 
 def test_boundaries_start_at_zero_and_end_after_last_line() -> None:
-    assert b1.boundaries(TIMINGS, 3) == [0.0, 2.8, 5.8, 8.7]
+    assert b1.boundaries(TIMINGS, 3, cut_offset=-0.3) == [0.0, 2.8, 5.8, 8.7]
+
+
+def test_boundaries_default_is_j_cut_after_next_line_starts() -> None:
+    cuts = b1.boundaries(TIMINGS, 3)
+
+    assert cuts == [0.0, 3.25, 6.25, 8.7]
+    for cut, section in zip(cuts[1:], TIMINGS["sections"][1:]):
+        assert 0.1 <= round(cut - section["start"], 3) <= 0.3
+
+
+def test_boundaries_reject_offset_that_reorders_scenes() -> None:
+    with pytest.raises(ValueError):
+        b1.boundaries(TIMINGS, 3, cut_offset=5.0)
+
+
+def test_reset_count_keeps_every_piece_at_most_three_seconds() -> None:
+    assert b1.reset_count(2.9, 3.0) == 1
+    assert b1.reset_count(3.0, 3.0) == 1
+    assert b1.reset_count(3.2, 3.0) == 2
+    assert b1.reset_count(6.5, 3.0) == 3
+
+
+def test_resets_alternate_between_100_and_115_percent() -> None:
+    tweens = b1.resets("#x", 1, 1.0, 4.0, every=3.0)
+
+    assert len(tweens) == 2
+    assert "scale: 1.0," in tweens[0] and ", 1.0);" in tweens[0]
+    assert "scale: 1.15," in tweens[1] and ", 3.0);" in tweens[1]
+
+
+def test_build_html_resets_long_single_photo_scene() -> None:
+    timings = {"total": 9.0, "sections": [
+        {"id": "s1", "start": 0.03, "end": 4.0},
+        {"id": "s2", "start": 4.06, "end": 6.0},
+        {"id": "s3", "start": 6.06, "end": 8.2},
+    ]}
+    page = b1.build_html(b1.check_config(CFG), b1.boundaries(timings, 3))
+
+    assert page.count('tl.fromTo("#img1ph"') == 2
 
 
 def test_boundaries_reject_scene_count_mismatch() -> None:

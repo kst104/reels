@@ -9,6 +9,9 @@
 - 제목·자막 글꼴은 부드러운 Jua(Google Fonts, OFL), 띠 글꼴은 Apple SD Gothic Neo(또는 Noto Sans CJK)
 - 파란 강조 글자(기울어져 튀어나옴) + 팝 효과음, 장면이 바뀔 때도 팝 효과음
 - 마지막 장면: 앞에서 말한 장점 사진을 다시 짧게 보여 주고(recap), 오른쪽 아래에 광고 표기
+- 편집 규칙(2026-11-29 김과장 "꼭 명심"): J-Cut — 다음 문장 소리가 먼저 나오고 0.15초 뒤 화면이 바뀐다
+  (basic1.json "cut_offset", 예전은 -0.3 = 소리 0.3초 전). 3초 룰 — 사진 한 장이 3초 넘게 같은 모습으로
+  있지 않게, 3초 안쪽마다 배율을 100% ↔ 115%로 끊어 바꾼다("reset_every", 예전 동작은 3.5초 넘는 장면만 한 번).
 
 사용법(OpenMontage 폴더에서):
     .venv/bin/python ../.claude/skills/reels/templates/basic1_hyperframes.py projects/<id>
@@ -35,7 +38,9 @@ JUA_CACHE = Path.home() / ".cache/reels-fonts/Jua-Regular.ttf"
 AD_NOTE = "이 영상은 네이버 쇼핑 커넥트 활동의 일환으로, 판매 발생 시 수수료를 제공받습니다."
 DEFAULT_MENT = "겅태상점으로 오세요"
 END_TAIL = 0.5  # 마지막 말 끝 + 0.5초에서 끊는다
-PUNCH_MIN = 3.5  # 이보다 긴 장면은 가운데서 한 번 더 다가간다
+CUT_OFFSET = 0.15  # J-Cut: 다음 문장 소리 시작 0.15초 뒤에 화면을 바꾼다(2026-11-29)
+RESET_EVERY = 3.0  # 3초 룰: 사진 한 장 안에서 3초를 넘기지 않고 배율을 바꾼다(2026-11-29)
+ZOOM_IN = 1.15  # 3초 룰의 배율 100% ↔ 115%
 BAR_COLOR = "#ff7a1a"
 POP_COLOR = "#1e63ff"
 
@@ -56,13 +61,18 @@ def check_config(cfg: dict) -> dict:
     return cfg
 
 
-def boundaries(timings: dict, scene_count: int, end_tail: float = END_TAIL) -> list[float]:
-    """장면 경계: 문장 시작 0.3초 전, 첫 장면은 0초, 끝은 마지막 말 끝 + end_tail."""
+def boundaries(
+    timings: dict, scene_count: int, end_tail: float = END_TAIL, cut_offset: float = CUT_OFFSET
+) -> list[float]:
+    """장면 경계: 문장 시작 + cut_offset(J-Cut이면 양수), 첫 장면은 0초, 끝은 마지막 말 끝 + end_tail."""
     sections = timings["sections"]
     if len(sections) != scene_count:
         raise ValueError(f"대본 줄 수({len(sections)})와 장면 수({scene_count})가 다릅니다.")
-    starts = [0.0] + [round(s["start"] - 0.3, 3) for s in sections[1:]]
-    return starts + [round(sections[-1]["end"] + end_tail, 3)]
+    starts = [0.0] + [round(s["start"] + cut_offset, 3) for s in sections[1:]]
+    cuts = starts + [round(sections[-1]["end"] + end_tail, 3)]
+    if any(b <= a for a, b in zip(cuts, cuts[1:])):
+        raise ValueError("cut_offset 때문에 장면 경계 순서가 뒤집혔습니다. 값을 줄이세요.")
+    return cuts
 
 
 def img_id(photo: str) -> str:
@@ -130,14 +140,28 @@ def pan(sel: str, d: int, s: float, dur: float) -> str:
             f'{{scale: 1.09, xPercent: {1.5 * d}, duration: {dur}, ease: "none"}}, {s});')
 
 
-def punch(sel: str, d: int, s: float, dur: float) -> list[str]:
-    """3.5초 넘는 장면: 가운데서 한 번 더 다가간다."""
-    half = round(dur / 2, 3)
-    return [
-        f'tl.fromTo("{sel}", {{scale: 1.0, xPercent: {-1.5 * d}}}, {{scale: 1.05, xPercent: 0, duration: {half}, ease: "none"}}, {s});',
-        f'tl.to("{sel}", {{scale: 1.16, xPercent: {2 * d}, yPercent: -3, duration: 0.3, ease: "power2.out"}}, {round(s + half, 3)});',
-        f'tl.to("{sel}", {{scale: 1.2, duration: {round(dur - half - 0.3, 3)}, ease: "none"}}, {round(s + half + 0.3, 3)});',
-    ]
+def reset_count(dur: float, every: float) -> int:
+    """3초 룰: dur초를 every초 이하 조각으로 나눌 때 조각 수(1이면 바꾸지 않는다)."""
+    return max(1, -int(-round(dur, 3) // every))
+
+
+def resets(sel: str, d: int, s: float, dur: float, every: float = RESET_EVERY) -> list[str]:
+    """사진 한 장을 every초 이하 조각으로 나눠 조각마다 배율 100% ↔ 115%를 끊어 바꾼다."""
+    count = reset_count(dur, every)
+    if count == 1:
+        return [pan(sel, d, s, dur)]
+    piece = round(dur / count, 3)
+    tweens = []
+    for k in range(count):
+        t0 = round(s + k * piece, 3)
+        scale, side = (1.0, d) if k % 2 == 0 else (ZOOM_IN, -d)
+        length = piece if k < count - 1 else round(s + dur - t0, 3)
+        tweens.append(
+            f'tl.fromTo("{sel}", {{scale: {scale}, xPercent: {-1.5 * side}, yPercent: {0 if k % 2 == 0 else -3}}}, '
+            f'{{scale: {round(scale + 0.04, 3)}, xPercent: {1.5 * side}, duration: {length}, ease: "none", '
+            f'immediateRender: false}}, {t0});'
+        )
+    return tweens
 
 
 def audio_clip(a_id: str, start: float, track: int) -> str:
@@ -145,8 +169,9 @@ def audio_clip(a_id: str, start: float, track: int) -> str:
             f'data-duration="0.1" data-track-index="{track}"></audio>')
 
 
-def scene_parts(i: int, sc: dict, s: float, e: float, recap_end: float | None):
-    """장면 하나의 사진·작가·자막·효과음·움직임."""
+def scene_parts(i: int, sc: dict, s: float, e: float, recap_end: float | None,
+                every: float = RESET_EVERY):
+    """장면 하나의 사진·작가·자막·효과음·움직임. 사진 한 장 안에서는 every초마다 배율을 바꾼다."""
     blocks, sounds, tweens = [], [], []
     dur = round(e - s, 3)
     d = sc.get("dir", 1 if i % 2 else -1)
@@ -160,13 +185,7 @@ def scene_parts(i: int, sc: dict, s: float, e: float, recap_end: float | None):
         blocks.append(credit_line(f"cr{i}{sfx}", "", item, cs, round(pe - cs, 3), 2))
         if sfx:
             sounds.append(audio_clip(f"pop{i}b", ps, 5))
-            tweens.append(pan(f"#img{i}bph", -d, ps, round(pe - ps, 3)))
-    if sc.get("split"):
-        tweens.append(pan(f"#img{i}ph", d, s, round(dur / 2, 3)))
-    elif dur > PUNCH_MIN:
-        tweens += punch(f"#img{i}ph", d, s, dur)
-    else:
-        tweens.append(pan(f"#img{i}ph", d, s, dur))
+        tweens += resets(f"#img{i}{sfx}ph", -d if sfx else d, ps, round(pe - ps, 3), every)
     l1, l2 = sc["lines"]
     blocks.append(f'      <div id="cap{i}" class="clip cap" data-start="{s}" data-duration="{dur}" data-track-index="3">'
                   f'<div id="capin{i}"><p>{esc(l1)}</p><p>{esc(l2)}</p></div></div>')
@@ -221,7 +240,8 @@ def build_html(cfg: dict, b: list[float]) -> str:
     blocks, sounds, tweens = [], [], []
     for i, sc in enumerate(scenes, 1):
         rec_end = recap[-1]["to"] if (i == len(scenes) and recap) else None
-        bl, so, tw = scene_parts(i, sc, b[i - 1], b[i], rec_end)
+        bl, so, tw = scene_parts(i, sc, b[i - 1], b[i], rec_end,
+                                 float(cfg.get("reset_every", RESET_EVERY)))
         blocks += bl; sounds += so; tweens += tw
     bl, so, tw = recap_parts(recap, b[len(scenes) - 1])
     blocks += bl; sounds += so; tweens += tw
@@ -311,7 +331,8 @@ def main(argv: list[str] | None = None) -> int:
     try:
         cfg = check_config(json.loads((project / "basic1.json").read_text()))
         timings = json.loads((project / "assets/audio/narration_timings.json").read_text())
-        b = boundaries(timings, len(cfg["scenes"]), float(cfg.get("end_tail", END_TAIL)))
+        b = boundaries(timings, len(cfg["scenes"]), float(cfg.get("end_tail", END_TAIL)),
+                       float(cfg.get("cut_offset", CUT_OFFSET)))
         hf = project / "hf"
         ensure_workspace(hf)
         prepare_media(cfg, project, hf)
