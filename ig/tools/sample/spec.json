@@ -1,0 +1,8 @@
+{"channel":"잘.의.정.바","cards":[
+{"type":"cover","kicker":"추운 날 밖에서 걷기 전","title":"딱 3가지만\n먼저 챙기세요","char":"pogeun","note":"한파 때 부모님께 보내 드리세요"},
+{"type":"item","no":1,"title":"체감온도 먼저 확인","body":"너무 추운 날은 밖 대신 실내에서 걸어요.","char":"neuti"},
+{"type":"item","no":2,"title":"몸 먼저 데우기","body":"나가기 전 제자리 걷기로 몸을 데운 뒤 가볍게 스트레칭해요.","char":"pogeun"},
+{"type":"item","no":3,"title":"젖은 옷은 바로 갈아입기","body":"땀에 젖은 옷은 체온을 빨리 빼앗을 수 있어요.","char":"gaon"},
+{"type":"item","no":"+","title":"갑자기 추워진 날엔","body":"무리하지 말고 천천히. 가슴이 조이거나 어지러우면 바로 멈추세요.","char":"doctor"},
+{"type":"summary","title":"추운 날 걷기 전 3가지","items":["체감온도 확인","몸 먼저 데우기","젖은 옷 갈아입기"],"char":"doctor"}],
+"source":"시험용 견본 · 출처 확인 전"}
