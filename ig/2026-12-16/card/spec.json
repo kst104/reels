@@ -1,0 +1,8 @@
+{"channel":"잘.의.정.바","cards":[
+{"type":"cover","kicker":"추운 밤, 전기장판 켜고 자기 전","title":"이 3가지만\n확인하세요","char":"pogeun"},
+{"type":"item","no":1,"title":"온도는 37도 정도로","body":"체온에 가까운 온도로 맞추고, 높게 켠 채 오래 쓰지 않아요.","char":"pogeun"},
+{"type":"item","no":2,"title":"매트 위에 이불 한 겹","body":"피부가 매트에 바로 닿지 않게 이불을 깔고 누워요.","char":"neuti"},
+{"type":"item","no":3,"title":"핫팩은 옷 위에","body":"맨살에 붙이지 말고, 붙인 곳을 수시로 옮겨요.","char":"gaon"},
+{"type":"item","no":"+","title":"붉어지거나 물집이 생기면","body":"흐르는 물에 10분쯤 식히고 빨리 병원으로. 넓게 데었으면 즉시 119.","char":"doctor"},
+{"type":"summary","title":"전기장판 켜기 전 3가지","items":["37도 정도로","매트 위에 이불","핫팩은 옷 위에"],"char":"doctor"}],
+"source":"출처: 질병관리청 저온화상 예방법(정책브리핑), 소방청"}
