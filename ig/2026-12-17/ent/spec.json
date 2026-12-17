@@ -1,0 +1,12 @@
+{
+ "channel": "연예 트렌드",
+ "cards": [
+  {"type":"cover","kicker":"오늘 시상자 공개","title":"KBS 연예대상\n40주년,\n3가지","char":"gaon"},
+  {"type":"item","no":1,"title":"40년 전 출발","body":"1987년 'KBS 코미디\n연기대상'으로 시작해\n올해 40주년을\n맞았어요.","char":"boram"},
+  {"type":"item","no":2,"title":"12월 26일 토요일","body":"밤 9시 20분,\n여의도 KBS홀에서\nKBS2 생방송.\n진행은 신동엽, 성시경,\n트와이스 나연.","char":"gaon"},
+  {"type":"item","no":3,"title":"시상자 라인업","body":"유재석은 올해도\n신인상 시상.\n2024 대상 이찬원,\n월드컵 중계 짝꿍\n이영표와 전현무도.","char":"boram"},
+  {"type":"item","no":"팁","title":"나만의\n대상 고르기","body":"방송 전에 올해\n가장 많이 웃은\nKBS 예능 하나를\n메모해 두고\n결과와 맞혀 보세요.","char":"gaon"},
+  {"type":"summary","title":"KBS 연예대상 40주년","items":["1987년 시작, 올해 40주년","12/26(토) 밤 9시 20분 KBS2","유재석, 이찬원 등 시상"],"char":"boram","cta":"저장하고 26일 밤에 꺼내 보세요"}
+ ],
+ "source": "출처: 스포츠경향, 스타투데이 (2026-12-17, KBS 발표)"
+}
