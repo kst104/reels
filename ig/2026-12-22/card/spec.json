@@ -1,0 +1,8 @@
+{"channel":"잘.의.정.바","cards":[
+{"type":"cover","kicker":"코피 날 때, 고개를 뒤로 젖히시나요?","title":"이 3가지만\n기억하세요","char":"gaon"},
+{"type":"item","no":1,"title":"고개는 앞으로 숙이기","body":"앉아서 살짝 숙여요. 뒤로 젖히면 피가 목으로 넘어가요.","char":"mongi"},
+{"type":"item","no":2,"title":"말랑한 콧방울 쥐기","body":"콧등의 단단한 뼈 말고, 그 아래 말랑한 곳을 꽉 쥐어요.","char":"doctor"},
+{"type":"item","no":3,"title":"10분 동안 놓지 않기","body":"중간에 떼어 보지 않아요. 안 멈추면 10분 더 쥐어요.","char":"boram"},
+{"type":"item","no":"+","title":"그래도 안 멈추면 병원","body":"피를 묽게 하는 약을 드시면 꼭 진료를. 피가 많이 나며 어지러우면 즉시 119.","char":"doctor"},
+{"type":"summary","title":"코피 날 때 3가지","items":["고개는 앞으로 숙이기","말랑한 콧방울 쥐기","10분 동안 놓지 않기"],"char":"gaon"}],
+"source":"출처: 질병관리청 국가건강정보포털, MSD 매뉴얼"}
