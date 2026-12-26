@@ -1,0 +1,8 @@
+{"channel":"잘.의.정.바","cards":[
+{"type":"cover","kicker":"씻고 나면 더 가렵다면?","title":"오늘 샤워부터\n이 3가지만","char":"pogeun"},
+{"type":"item","no":1,"title":"미지근한 물로","body":"뜨거운 물은 피부를 자극해요.\n샤워는 15분 안에 끝내요.","char":"neuti"},
+{"type":"item","no":2,"title":"때 밀지 않기","body":"때를 세게 밀면 피부에 자극이 돼요.\n비누도 조금만 써요.","char":"doctor"},
+{"type":"item","no":3,"title":"3분 안에 보습제","body":"씻고 3분이 지나면 피부가 말라요.\n물기를 닦고 바로 발라요.","char":"pogeun"},
+{"type":"item","no":"+","title":"이럴 땐 병원으로","body":"습관을 바꿔도 가려우면 진료받으세요.\n두드러기와 함께 숨쉬기 힘들면 즉시 119.","char":"doctor"},
+{"type":"summary","title":"씻고 나서 가렵다면","items":["미지근한 물로 15분 안에","때 밀지 않기","3분 안에 보습제"],"char":"pogeun"}],
+"source":"출처: 질병관리청, 국민건강보험공단"}
