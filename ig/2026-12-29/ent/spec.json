@@ -1,0 +1,8 @@
+{"channel": "겅태의 연예 일정",
+ "scenes": [
+  {"type":"hook","kicker":"12월 31일(목), 방송 3개가 겹쳐요","title":"올해 마지막 밤,\n뭐 보실래요?","char":"mongi"},
+  {"type":"item","tag":"12/31 (목) 저녁 7시 15분","title":"KBS\n연기대상","body":"진행 장성규, 최수영, 문상민","char":"kongi"},
+  {"type":"item","tag":"12/31 (목) 밤 8시 50분","title":"SBS\n연기대상","body":"진행 신동엽, 표지훈, 전소영","char":"mongi"},
+  {"type":"item","tag":"12/31 (목) 밤 8시 50분","title":"MBC\n가요대제전","body":"진행 민호, 카리나, 도훈","char":"kongi"},
+  {"type":"question","title":"하나만 고른다면?","options":["KBS 연기대상","SBS 연기대상","MBC 가요대제전"],"cta":"같이 볼 사람에게 보내 주세요","char":"mongi"}],
+ "source": "출처: 금강일보, 미디어펜, 싱글리스트"}
