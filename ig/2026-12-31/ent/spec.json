@@ -1,0 +1,7 @@
+{"channel": "겅태의 연예 일정",
+ "scenes": [
+  {"type":"hook","kicker":"1월 9일, 10일, 16일을 비워 두세요","title":"1월 시상식,\n뭐부터 볼까요?","char":"mongi","sec":2.8},
+  {"type":"item","tag":"1/9 (토), 1/10 (일) 밤 8시","title":"골든디스크\n어워즈","body":"베트남 하노이, JTBC2 생중계\n진행 성시경, 문가영","char":"kongi","sec":3.6},
+  {"type":"item","tag":"1/16 (토) 오후 5시 30분","title":"디 어워즈\n2027","body":"인천 남동체육관, 채널A 중계\n진행 지효, 신예은, 이종원","char":"mongi","sec":3.6},
+  {"type":"question","title":"하나만 고른다면?","options":["골든디스크 어워즈","디 어워즈 2027"],"cta":"같이 볼 사람에게 보내 주세요","char":"kongi","sec":3.8}],
+ "source": "출처: 골든디스크 공식 X, ABEMA, 마이데일리, 스포츠경향, CBC뉴스"}
