@@ -1,0 +1,8 @@
+{"channel": "겅태의 연예 일정",
+ "scenes": [
+  {"type":"hook","kicker":"1월 10일, 15일, 26일에 시작해요","title":"1월 새 예능,\n뭐부터 볼까요?","char":"mongi","sec":2.8},
+  {"type":"item","tag":"1/10 (일) 밤 9시 10분","title":"희극왕\n오디세이","body":"MBC 첫 방송\n출연 곽범, 김원훈, 이선민","char":"kongi","sec":3.4},
+  {"type":"item","tag":"1/15 (금) 밤 8시 30분","title":"핑클컴퍼니","body":"KBS 2TV 첫 방송\n핑클 네 멤버의 셀프 컴백","char":"mongi","sec":3.4},
+  {"type":"item","tag":"1/26 (화) 밤 9시 40분","title":"무명전설2","body":"MBN 첫 방송\n진행 장민호, 김대호","char":"kongi","sec":3.4},
+  {"type":"question","title":"하나만 고른다면?","options":["희극왕 오디세이","핑클컴퍼니","무명전설2"],"cta":"같이 볼 사람에게 보내 주세요","char":"mongi","sec":3.8}],
+ "source": "출처: OSEN, 더팩트, 경향신문, 일간스포츠"}
